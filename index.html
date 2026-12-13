@@ -48,11 +48,15 @@ h2 small{font-size:14px;font-weight:400;color:var(--muted)}
 .tile{height:40px;padding:0;border:1.5px solid var(--c);border-radius:8px;background:var(--card);font-size:14px;font-weight:600;touch-action:manipulation}
 .tile.on{background:var(--c);color:#14171c;font-size:20px;font-weight:800}
 #note{color:var(--muted);font-size:14px;margin:16px 0 0}
+#reset{display:block;width:100%;margin-top:28px;padding:12px;background:var(--card);border:1.5px solid #c0392b;color:#c0392b;border-radius:10px;font-weight:600}
+@media (prefers-color-scheme:dark){#reset{border-color:#ff8a7a;color:#ff8a7a}}
+#reset:disabled{opacity:.4;cursor:default}
 </style>
 <main class="wrap">
 <p>Tap one box each time you put that note aside. Tap it again to remove it.</p>
 <div id="sections"></div>
 <p id="note" role="alert"></p>
+<button id="reset" type="button">Reset all</button>
 </main>
 <style>
 #toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:480px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 10px 10px 16px;z-index:3}
@@ -101,6 +105,7 @@ function render(){
     if(on){total+=v;done[v]++;}
   });
   for(const [v,n] of NOTES)counters[v].textContent=`${done[v]} of ${n} ticked`;
+  $('reset').disabled=!ticked.size;
   $('saved').textContent=fmt(total);
   $('fill').style.width=(total/1000)+'%';
   $('left').textContent=total>=100000?'You reached ₹1 lakh.':`${fmt(100000-total)} to go · ${ticked.size} of ${tiles.size} boxes ticked`;
@@ -125,6 +130,21 @@ function tap(id){
   set(id,on);
   toast(on?`₹${v} added`:`₹${v} removed`,()=>set(id,!on));
 }
+
+function replaceAll(ids){
+  ticked=new Set(ids);
+  try{localStorage.setItem(KEY,JSON.stringify(ids));$('note').textContent='';}
+  catch(e){$('note').textContent='That change could not be saved on this phone.';}
+  render();
+}
+
+$('reset').onclick=()=>{
+  load();
+  if(!ticked.size||!confirm(`Are you sure? This clears all ${ticked.size} ticked boxes.`))return;
+  const old=[...ticked];
+  replaceAll([]);
+  toast('All boxes cleared',()=>replaceAll(old));
+};
 
 load();render();
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
