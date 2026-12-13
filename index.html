@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>₹1 lakh savings box</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#14745a">
+<style>
+:root{--bg:#f5f4ef;--card:#fff;--ink:#1b222d;--muted:#59616e;--line:#d8d5ca;--go:#14745a;--n500:#a19d86;--n200:#f4b323;--n100:#b39ae2;--n50:#45c1e0;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#13161b;--card:#1c2129;--ink:#eef0f3;--muted:#a3abb7;--line:#353c47;--go:#4dcca5;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#13161b;--card:#1c2129;--ink:#eef0f3;--muted:#a3abb7;--line:#353c47;--go:#4dcca5;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 16px}
+.wrap{max-width:640px;margin:0 auto}
+h1{font-size:15px;font-weight:600;margin:0;color:var(--muted)}
+.total{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.total strong{font-size:38px;font-weight:800;line-height:1.15}
+.total span{color:var(--muted)}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;width:0;background:var(--go);transition:width .25s}
+#left{margin:0 0 8px;font-size:14px;color:var(--muted)}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+nav button{border:0;border-bottom:4px solid var(--c);background:var(--card);border-radius:8px;padding:6px 0;font-weight:600}
+</style>
+<header><div class="wrap">
+<h1>₹1 lakh savings box</h1>
+<div class="total"><strong id="saved">₹—</strong><span>saved of ₹1,00,000</span></div>
+<div class="bar"><i id="fill"></i></div>
+<p id="left" role="status"></p>
+<nav id="nav" aria-label="Jump to a note"></nav>
+</div></header>
+<style>
+main{padding:8px 16px 96px}
+section{scroll-margin-top:180px;margin-top:16px}
+h2{display:flex;justify-content:space-between;gap:8px;font-size:18px;font-weight:800;margin:0 0 8px}
+h2 small{font-size:14px;font-weight:400;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px}
+.tile{height:40px;padding:0;border:1.5px solid var(--c);border-radius:8px;background:var(--card);font-size:14px;font-weight:600;touch-action:manipulation}
+.tile.on{background:var(--c);color:#14171c;font-size:20px;font-weight:800}
+#note{color:var(--muted);font-size:14px;margin:16px 0 0}
+</style>
+<main class="wrap">
+<p>Tap one box each time you put that note aside. Tap it again to remove it.</p>
+<div id="sections"></div>
+<p id="note" role="alert"></p>
+</main>
+<style>
+#toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:480px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 10px 10px 16px;z-index:3}
+#toast[hidden]{display:none}
+#toast button{background:var(--bg);color:var(--ink);border:0;border-radius:8px;padding:6px 14px;font-weight:600}
+</style>
+<div id="toast" hidden><span id="msg" role="status"></span><button id="undo" type="button">Undo</button></div>
+<script>
+const NOTES=[[500,164],[200,60],[100,36],[50,48]];
+const KEY='lakh-box-ticks';
+const $=id=>document.getElementById(id);
+const fmt=n=>'₹'+n.toLocaleString('en-IN');
+const tiles=new Map(),counters={};
+let ticked=new Set(),toastTimer,undoAction=null;
+
+for(const [v,n] of NOTES){
+  const chip=document.createElement('button');
+  chip.type='button';chip.textContent='₹'+v;chip.style.setProperty('--c',`var(--n${v})`);
+  const sec=document.createElement('section');
+  sec.style.setProperty('--c',`var(--n${v})`);
+  chip.onclick=()=>sec.scrollIntoView({behavior:'smooth'});
+  $('nav').append(chip);
+  const h=document.createElement('h2');h.textContent=`₹${v} notes`;
+  counters[v]=document.createElement('small');h.append(counters[v]);
+  const grid=document.createElement('div');grid.className='grid';
+  for(let i=0;i<n;i++){
+    const id=`${v}-${i}`,b=document.createElement('button');
+    b.type='button';b.className='tile';b.dataset.v=v;
+    b.setAttribute('aria-label',`₹${v}, box ${i+1}`);
+    b.onclick=()=>tap(id);
+    tiles.set(id,b);grid.append(b);
+  }
+  sec.append(h,grid);$('sections').append(sec);
+}
+
+function load(){
+  try{ticked=new Set(JSON.parse(localStorage.getItem(KEY)||'[]').filter(id=>tiles.has(id)));}
+  catch(e){$('note').textContent='Your saved ticks could not be read on this phone.';}
+}
+
+function render(){
+  let total=0;const done={500:0,200:0,100:0,50:0};
+  tiles.forEach((b,id)=>{
+    const on=ticked.has(id),v=+b.dataset.v;
+    b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=on?'✓':v;
+    if(on){total+=v;done[v]++;}
+  });
+  for(const [v,n] of NOTES)counters[v].textContent=`${done[v]} of ${n} ticked`;
+  $('saved').textContent=fmt(total);
+  $('fill').style.width=(total/1000)+'%';
+  $('left').textContent=total>=100000?'You reached ₹1 lakh.':`${fmt(100000-total)} to go · ${ticked.size} of ${tiles.size} boxes ticked`;
+}
+
+function toast(text,undo){
+  $('msg').textContent=text;undoAction=undo;$('toast').hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,5000);
+}
+$('undo').onclick=()=>{$('toast').hidden=true;if(undoAction)undoAction();};
+
+function set(id,on){
+  load();
+  on?ticked.add(id):ticked.delete(id);
+  try{localStorage.setItem(KEY,JSON.stringify([...ticked]));$('note').textContent='';}
+  catch(e){$('note').textContent='That tick could not be saved on this phone.';}
+  render();
+}
+
+function tap(id){
+  const on=!ticked.has(id),v=tiles.get(id).dataset.v;
+  set(id,on);
+  toast(on?`₹${v} added`:`₹${v} removed`,()=>set(id,!on));
+}
+
+load();render();
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
